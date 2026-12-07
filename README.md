@@ -41,22 +41,25 @@ Binary classification: predict `Class` (1 = landed, 0 = failed) from pre-launch 
 
 | | |
 | --- | --- |
-| **Inputs (17 raw)** | `PayloadMass`, `Orbit`, `LaunchSite`, `Flights`, `GridFins`, `Reused`, `Legs`, `Block`, `ReusedCount`, `Serial`, `Longitude`, `Latitude`, plus mission identifiers used only for encoding |
+| **Inputs (16 raw)** | `FlightNumber`, `Date`, `BoosterVersion`, `PayloadMass`, `Orbit`, `LaunchSite`, `Flights`, `GridFins`, `Reused`, `Legs`, `LandingPad`, `Block`, `ReusedCount`, `Serial`, `Longitude`, `Latitude` |
 | **Target** | `Class` — 1 = successful landing |
+| **Excluded** | `Outcome` — the realised landing result. It is a *perfect* function of `Class` (every `True *` row is `Class=1`, every `False *`/`None *` row is `Class=0`, zero overlap across all 90 rows) and is only known after the flight. Keeping it lets a model read the answer. The notebook asserts this before any modelling. |
 | **Sample size** | **90 launches**, 60 success / 30 failure (66.7% base rate) |
-| **After encoding** | 184 columns (one-hot expansion of `Serial`, `LandingPad`, `Orbit`, `LaunchSite`) |
+| **After encoding** | 173 columns (one-hot expansion of `Date`, `Serial`, `LandingPad`, `Orbit`, `LaunchSite`, `BoosterVersion`) |
 
 ### 3. Why this is non-trivial
 
 1. **Small *n*.** 90 rows means a 20% test split is 18 observations. One row moves accuracy by 5.6
    percentage points, so single-split scores are unstable and easy to over-read.
-2. **High cardinality.** 17 inputs expand to 184 one-hot columns against 72 training rows
-   (*p* ≈ 2.6·*n*), which drives most of the observed variance.
+2. **High cardinality.** 16 inputs expand to 173 one-hot columns against 72 training rows
+   (*p* ≈ 2.4·*n*), which drives most of the observed variance.
 3. **Asymmetric error cost.** A *false positive* — predicting a landing that then fails — is far
    more expensive than a false negative. It is the error that loses a booster.
 4. **Class imbalance.** At 60:30, a degenerate "always predicts success" classifier already scores
    **0.667 accuracy and 1.000 recall**. Recall alone therefore carries almost no information;
    precision against the 0.667 base rate is the meaningful signal.
+5. **The answer is sitting in the data.** `Outcome` encodes the outcome exactly, so the first task
+   of any honest analysis is to remove it — otherwise a perfect score means nothing.
 
 ### 4. Pipeline
 
@@ -66,7 +69,7 @@ Binary classification: predict `Class` (1 = landed, 0 = failed) from pre-launch 
 | 2 | **Wrangling** | Median imputation for numeric, mode for categorical, payload binning, one-hot encoding (`labs-jupyter-spacex-Data-wrangling.ipynb`) |
 | 3 | **EDA** | SQL aggregation over SQLite; category breakdowns (`jupyter-labs-eda-sql-coursera_sqllite.ipynb`, `edadataviz.ipynb`) |
 | 4 | **Geospatial** | Folium maps of launch sites against coastline, cities, railways, highways (`lab_jupyter_launch_site_location.ipynb`) |
-| 5 | **Preprocessing** | Train/test split **first**, then `StandardScaler` fitted *inside* the CV pipeline so no fold sees held-out statistics |
+| 5 | **Preprocessing** | `ColumnTransformer` (impute → scale for numeric, impute → one-hot for categorical) placed **inside** `GridSearchCV`, so it is refit for every inner *and* outer fold — split first, nothing fitted on held-out rows |
 | 6 | **Modelling** | Five model families, each with a valid hyperparameter grid under inner 5-fold grid search |
 | 7 | **Evaluation** | Outer stratified 5-fold cross-validation → `mean ± std` |
 | 8 | **Reporting** | Conclusion, limitations, recommendation (`corrected_model_evaluation.ipynb`) |
@@ -95,9 +98,13 @@ separable with the data available.
   estimate rather than a fit statistic.
 - **F1 as the primary metric**, with precision, recall, and accuracy alongside. Accuracy is
   inflated by the 66.7% base rate; F1 balances the false-positive cost against recall.
-- **The scaler lives inside the pipeline**, so preprocessing is re-fitted per fold. Fitting it on
-  all rows before splitting — as the original lab notebook did — leaks held-out statistics into
-  training and inflates every downstream score.
+- **All preprocessing lives inside the searched estimator.** Imputation, encoding, and scaling are
+  in a `ColumnTransformer` inside the `Pipeline` that `GridSearchCV` fits, so they are refitted on
+  each inner training fold and each outer training fold. Fitting them once up front — as the
+  original lab notebook did — leaks held-out statistics and inflates every downstream score.
+- **Two holdouts are not comparable.** The original split is unstratified (14 success / 4 failure,
+  trivial baseline **0.778**); the comparison split here is stratified (12 / 6, baseline
+  **0.667**). Different rows, different baselines — the notebook prints both explicitly.
 
 ---
 
@@ -108,34 +115,50 @@ Nested stratified 5-fold cross-validation, `mean ± std` across 5 outer folds
 
 | Model | Accuracy | Precision | Recall | **F1** |
 | --- | --- | --- | --- | --- |
-| **Logistic Regression** | **0.915 ± 0.054** | **0.891 ± 0.068** | 1.000 ± 0.000 | **0.941 ± 0.038** |
-| SVM | 0.902 ± 0.056 | 0.876 ± 0.071 | 1.000 ± 0.000 | 0.932 ± 0.039 |
-| KNN | 0.902 ± 0.056 | 0.876 ± 0.071 | 1.000 ± 0.000 | 0.932 ± 0.039 |
-| Random Forest | 0.889 ± 0.069 | 0.873 ± 0.073 | 0.980 ± 0.040 | 0.922 ± 0.049 |
-| Decision Tree | 0.847 ± 0.052 | 0.927 ± 0.089 | 0.853 ± 0.113 | 0.879 ± 0.049 |
+| **Random Forest** | **0.862 ± 0.041** | 0.853 ± 0.042 | **0.960 ± 0.049** | **0.902 ± 0.030** |
+| SVM | 0.848 ± 0.064 | **0.857 ± 0.086** | 0.940 ± 0.049 | 0.893 ± 0.042 |
+| Logistic Regression | 0.834 ± 0.089 | 0.846 ± 0.102 | 0.940 ± 0.049 | 0.886 ± 0.055 |
+| KNN | 0.806 ± 0.067 | 0.829 ± 0.062 | 0.896 ± 0.070 | 0.859 ± 0.052 |
+| Decision Tree | 0.693 ± 0.087 | 0.719 ± 0.070 | 0.893 ± 0.070 | 0.795 ± 0.059 |
 
-**Best model:** Logistic Regression — `C=100`, `solver=lbfgs`, **F1 0.941 ± 0.038**.
+**Best model:** Random Forest — `max_depth=10`, `min_samples_split=2`, `n_estimators=100`,
+**F1 0.902 ± 0.030** (parameters from an explicit refit on all 72 training rows, not from a
+single outer fold).
 
 **Answer to the prediction question:** yes, landing success is predictable from pre-launch
-features with useful but imperfect skill. A linear boundary wins, which is consistent with the
-data size — at *n* = 90 a flexible model has room to memorise, and the linear one does not.
+features with useful but imperfect skill — but the top four models sit within ~0.04 F1 of each
+other, and at *n* = 90 those gaps are inside the noise. Treat them as roughly equivalent.
+
+**Where the original `1.000` came from:** the `Outcome` column was still in the feature matrix,
+the scaler was fitted on all 90 rows before the split, and the number came from a single 18-row
+holdout. Removing `Outcome` alone collapses the score — it was never a measure of difficulty.
 
 ### Limitations
 
-1. **Recall of 1.000 is not a win.** Logistic Regression, SVM, and KNN all predict *success* on
-   every test row — they never forecast a failure, which a degenerate all-success classifier also
-   does at 1.000 recall. Precision (0.876–0.891 vs. the 0.667 base rate) is the informative number.
-2. **184 features vs. 72 training rows.** The dominant source of the ±0.038 spread.
-3. ***n* = 90.** Confidence intervals are wide; more launches are needed before the models below
-   the top slot can be separated.
-4. **Course data**, as stated above — conclusions are bounded by the course's sampling of SpaceX
+1. **Recall of 1.000 does not mean "never predicts failure".** Recall is `TP / (TP + FN)`, so it
+   only says no actual success was labelled a failure. On the stratified holdout Logistic
+   Regression, Random Forest and KNN each produced **3 true negatives and 0 false negatives** —
+   they *do* predict failure, and those predictions were correct. What it hides is that they
+   classify generously: 3 of the 15 rows they called "success" were failures (false positives).
+   Precision (0.800–0.857 against the 0.667 base rate) is the informative number, and for a cost
+   model a false positive is the expensive error.
+2. **173 features vs. 72 training rows.** *p* ≈ 2.4·*n* — the dominant source of the ±0.030 to
+   ±0.089 spread across models.
+3. ***n* = 90.** Confidence intervals overlap heavily; the ranking below the top slot is not
+   statistically separable with this much data.
+4. **Class imbalance 60:30** inflates accuracy; F1 and per-class precision are reported instead.
+5. **`Date` is one-hot encoded**, producing a column per launch date — high-cardinality noise that
+   a production model should encode as elapsed time or a trend feature.
+6. **Course data**, as stated above — conclusions are bounded by the course's sampling of SpaceX
    launches through 2016.
 
 ### Recommendation
 
-Do not deploy this as a cost estimator without (a) reducing dimensionality rather than one-hot
-expanding `Serial` and `LandingPad` in full, (b) choosing a decision threshold explicitly instead
-of accepting the 0.5 default, and (c) re-evaluating on substantially more launches.
+Do not deploy this as a cost estimator without (a) replacing one-hot `Date` with a temporal
+feature, (b) reducing `Serial` / `LandingPad` dimensionality, (c) choosing a decision threshold
+explicitly rather than accepting 0.5, and (d) re-evaluating on substantially more launches. The
+pipeline here is the harness for that work: preprocessing is refit inside every fold, it runs top
+to bottom, and it emits no warnings.
 
 ---
 
@@ -343,12 +366,19 @@ cp .env.example .env
 - **Additions in this repository.** The `src/` package, its tests and CI, the documentation under
   `docs/`, and [`corrected_model_evaluation.ipynb`](corrected_model_evaluation.ipynb).
 
-The corrected evaluation exists because the original lab notebook fitted its scaler on all 90 rows
-before splitting (preprocessing leakage), reported `1.000` accuracy from a single 18-row test set
-where an all-success guess already scores 0.778, contained hyperparameter combinations scikit-learn
-rejects, and printed `Best model parameters: N/A` for the model it declared the winner. The
-corrected notebook re-runs the same question with leakage-safe preprocessing, valid grids, and
-nested cross-validated estimation.
+The corrected evaluation exists because the original lab notebook:
+
+1. **kept `Outcome` as a feature** — a perfect function of `Class`, so a model could read the
+   answer it was being asked to predict;
+2. fitted its scaler on all 90 rows **before** splitting, leaking held-out statistics;
+3. reported `1.000` accuracy from a single unstratified 18-row holdout (14 success / 4 failure,
+   where an all-success guess already scores 0.778);
+4. contained hyperparameter combinations scikit-learn rejects, and printed
+   `Best model parameters: N/A` for the model it declared the winner.
+
+The corrected notebook re-runs the same question with `Outcome` excluded and asserted against,
+all preprocessing refitted inside each CV fold, valid grids, and nested cross-validated
+estimation.
 
 ## Documentation
 
@@ -372,6 +402,13 @@ nested cross-validated estimation.
 This is a learning project for data science methodology and model evaluation. The datasets are
 course-provided as described under [Data provenance](#data-provenance); SpaceX data is used as a
 public learning dataset. This project is not affiliated with SpaceX or IBM.
+
+**License scope.** [LICENSE](LICENSE) is MIT and applies only to files authored for this project
+(`corrected_model_evaluation.ipynb`, `README.md`, `LICENSE`, `.gitignore`, `requirements.txt`,
+and the `src/`, `tests/`, `docs/` and configuration files). The notebooks under
+`notebooks/original/`, the datasets, and the lab structure remain the course materials of the
+IBM Applied Data Science Capstone and are **not** relicensed by this repository — they are
+reproduced here as coursework record only. See the LICENSE file for the full terms.
 
 ## References
 

@@ -2,6 +2,18 @@ MIT License
 
 Copyright (c) 2026 Tukue Gebregergis
 
+Scope: this license applies only to files authored for this project, namely
+corrected_model_evaluation.ipynb, README.md, LICENSE, .gitignore,
+requirements.txt, and the src/, tests/, docs/ and configuration files in this
+repository.
+
+Excluded from scope: the notebooks under notebooks/original/, the course
+datasets, and the lab structure. These are course materials of the IBM Applied
+Data Science Capstone and remain under IBM's original terms and any applicable
+course terms. They are reproduced here only as a coursework record and are NOT
+licensed under the MIT License below. The author does not hold rights to
+relicense them.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
