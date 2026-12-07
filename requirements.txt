@@ -1,6 +1,7 @@
 # Runtime dependencies (union of the project package requirements and the
-# coursework notebooks). CI installs requirements-dev.txt; this file is the
-# runtime set for `pip install -r requirements.txt`.
+# coursework notebooks). CI installs this file together with
+# requirements-dev.txt before running the test suite; this file is also the
+# standalone runtime set for `pip install -r requirements.txt`.
 
 # Project package (src/)
 requests>=2.28.0
