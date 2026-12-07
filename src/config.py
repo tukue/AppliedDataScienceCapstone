@@ -1,4 +1,5 @@
 """Configuration management for the project."""
+
 from pathlib import Path
 
 # Project paths
