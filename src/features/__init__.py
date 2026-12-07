@@ -140,6 +140,15 @@ def save_figure(fig: plt.Figure, filename: str, dpi: int = 300) -> Path:
     return output_path
 
 
+def _is_categorical_column(series: pd.Series) -> bool:
+    """Return True for string, object, or categorical columns."""
+    return (
+        pd.api.types.is_object_dtype(series)
+        or pd.api.types.is_string_dtype(series)
+        or isinstance(series.dtype, pd.CategoricalDtype)
+    )
+
+
 def plot_distribution(
     df: pd.DataFrame, column: str, title: Optional[str] = None, top_n: int = 15
 ) -> plt.Figure:
@@ -161,7 +170,7 @@ def plot_distribution(
     fig, ax = plt.subplots(figsize=(11, 6))
     label = _format_label(column)
 
-    if pd.api.types.is_object_dtype(df[column]) or pd.api.types.is_categorical_dtype(df[column]):
+    if _is_categorical_column(df[column]):
         counts = df[column].value_counts().head(top_n).sort_values()
         colors = sns.color_palette(SEQUENTIAL_CMAP, n_colors=len(counts))
         ax.barh(counts.index.astype(str), counts.values, color=colors)
@@ -187,8 +196,7 @@ def plot_distribution(
     return _finalize_figure(
         fig,
         ax,
-        widen_x_for_labels=pd.api.types.is_object_dtype(df[column])
-        or pd.api.types.is_categorical_dtype(df[column]),
+        widen_x_for_labels=_is_categorical_column(df[column]),
     )
 
 

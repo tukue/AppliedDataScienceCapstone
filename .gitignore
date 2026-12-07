@@ -106,3 +106,4 @@ Thumbs.db
 # Project specific
 *.egg-info/
 .pytest_cache/
+*.sqlite3

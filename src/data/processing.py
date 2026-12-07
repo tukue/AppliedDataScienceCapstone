@@ -111,6 +111,6 @@ def normalize_features(
 
     scaler = StandardScaler() if method == "standard" else MinMaxScaler()
     df = df.copy()
-    df.loc[:, columns] = scaler.fit_transform(df[columns])
+    df[columns] = scaler.fit_transform(df[columns].astype(float))
 
     return df

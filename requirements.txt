@@ -1,3 +1,9 @@
+# Runtime dependencies (union of the project package requirements and the
+# coursework notebooks). CI installs this file together with
+# requirements-dev.txt before running the test suite; this file is also the
+# standalone runtime set for `pip install -r requirements.txt`.
+
+# Project package (src/)
 requests>=2.28.0
 pandas>=1.5.0
 numpy>=1.23.0
@@ -7,3 +13,20 @@ scikit-learn>=1.2.0
 jupyter>=1.0.0
 ipython>=8.0.0
 python-dotenv>=0.21.0
+joblib>=1.2.0
+
+# Executing notebooks end to end
+nbconvert>=7.0.0
+ipykernel>=6.0.0
+
+# Only needed by the preserved coursework notebooks in notebooks/original/
+folium>=0.14
+plotly>=5.18
+yfinance>=0.2.4
+beautifulsoup4>=4.12
+html5lib>=1.1
+lxml>=4.9
+
+# corrected_model_evaluation.ipynb was executed top to bottom (zero warnings)
+# against: numpy 2.5.5, pandas 3.1.2, scikit-learn 1.9.1, matplotlib 3.11.2,
+# seaborn 0.13.2, joblib 1.6.0, nbconvert 7.17.2, ipykernel 7.4.0
