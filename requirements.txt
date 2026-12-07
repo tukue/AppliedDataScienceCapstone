@@ -1,0 +1,22 @@
+# Core analysis stack — versions verified with corrected_model_evaluation.ipynb
+# (executed top-to-bottom, zero warnings)
+numpy==2.5.5
+pandas==3.1.2
+scikit-learn==1.9.1
+matplotlib==3.11.2
+seaborn==0.13.2
+joblib==1.6.0
+
+# Execution / reproducibility
+jupyter==1.1.1
+nbconvert==7.17.2
+ipykernel==7.4.0
+
+# Only needed by the preserved coursework notebooks
+folium>=0.14
+plotly>=5.18
+yfinance>=0.2.4
+requests>=2.31
+beautifulsoup4>=4.12
+html5lib>=1.1
+lxml>=4.9
